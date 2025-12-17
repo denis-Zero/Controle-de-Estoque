@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Estoque</title>
+<style>
+:root {color-scheme: light}
+* {box-sizing: border-box}
+body {margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; line-height: 1.5; background:#fff; color:#111}
+header {padding: 16px; background: #fff; color: #111; border-bottom: 1px solid #e5e5e5}
+main {padding: 16px; max-width: 1200px; margin: 0 auto}
+.layout {display: block}
+.card {background: #fff; border: 1px solid #e5e5e5; border-radius: 16px; padding: 16px; margin-bottom: 16px}
+.left {grid-column: auto}
+.right {grid-column: auto}
+@media (max-width: 760px) { .layout {display: block} }
+h1 {margin: 0; font-size: 1.5rem}
+h2 {margin: 0; font-size: 1.1rem}
+section {margin-top: 16px}
+.form-grid {display: grid; gap: 12px; grid-template-columns: repeat(6, 1fr)}
+.form-grid .field {grid-column: span 3}
+.form-grid .field.small {grid-column: span 2}
+.form-grid .actions {grid-column: span 6; display: flex; gap: 8px; flex-wrap: wrap}
+label {display: block; font-weight: 600; margin-bottom: 4px}
+input, select, button {width: 100%; padding: 10px; border: 1px solid #bdbdbd; border-radius: 12px; font-size: 1rem; background:#fff; color:#111}
+input::placeholder, textarea::placeholder {color:#6b6b6b}
+button {cursor: pointer; border: 1px solid #bdbdbd; background:#fff}
+button.primary {background: #111; color: #fff; border-color:#111}
+button.secondary {background: #fff; color: #111}
+button.danger {background: #dc3545; color: #fff; border-color:#dc3545}
+.toolbar {display: grid; gap: 12px; grid-template-columns: 2fr 1fr 1fr 1fr}
+.table-wrap {overflow: auto; border: 1px solid #dcdcdc; border-radius: 12px; background:#fff}
+table {width: 100%; border-collapse: collapse; min-width: 900px}
+th, td {padding: 12px; border-bottom: 1px solid #e5e5e5; text-align: left}
+th {background: #f5f5f7; position: sticky; top: 0}
+tbody tr:nth-child(even){background:#fafafa}
+td.actions {white-space: nowrap}
+.badge {display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: .9rem; background: #e9ecef; color:#111}
+.low {background: #fff4f4}
+.status {margin-top: 12px; min-height: 24px}
+input:focus, select:focus, button:focus {outline: 2px solid #3b82f6; outline-offset: 2px}
+@media (max-width: 760px) {
+  .form-grid {grid-template-columns: repeat(2, 1fr)}
+  .form-grid .field, .form-grid .field.small, .form-grid .actions {grid-column: span 2}
+  .toolbar {grid-template-columns: 1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Controle de Estoque</h1>
+</header>
+<main class="layout">
+  <section id="filtrosSection" class="card right" aria-labelledby="filtros-title">
+    <h2 id="filtros-title">Filtros</h2>
+    <div class="toolbar">
+      <input id="buscar" type="search" placeholder="Buscar por nome ou código" aria-label="Buscar">
+      <select id="categoriaFiltro" aria-label="Filtrar por categoria">
+        <option value="">Todas as categorias</option>
+      </select>
+      <select id="ordenacao" aria-label="Ordenação">
+        <option value="nome">Ordenar por Nome</option>
+        <option value="codigo">Ordenar por Código</option>
+        <option value="quantidade">Ordenar por Quantidade</option>
+        <option value="preco">Ordenar por Preço</option>
+      </select>
+      <div>
+        <input id="estoqueBaixo" type="checkbox" aria-label="Somente estoque baixo">
+        <label for="estoqueBaixo">Estoque baixo</label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card left" aria-labelledby="form-title">
+    <h2 id="form-title">Item</h2>
+    <form id="formItem" autocomplete="off" novalidate>
+      <input type="hidden" id="editCodigo">
+      <div class="form-grid">
+        <div class="field">
+          <label for="codigo">Código</label>
+          <input id="codigo" name="codigo" required maxlength="32" placeholder="Ex.: SKU-001">
+        </div>
+        <div class="field">
+          <label for="nome">Nome</label>
+          <input id="nome" name="nome" required maxlength="120" placeholder="Ex.: Teclado Mecânico">
+        </div>
+        <div class="field">
+          <label for="categoria">Categoria</label>
+          <input id="categoria" name="categoria" required maxlength="60" placeholder="Ex.: Periféricos">
+        </div>
+        <div class="field">
+          <label for="descricao">Descrição</label>
+          <input id="descricao" name="descricao" required maxlength="200" placeholder="Ex.: Detalhes do produto">
+        </div>
+        <div class="field small">
+          <label for="validade">Validade</label>
+          <input id="validade" name="validade" type="date">
+        </div>
+        <div class="field small">
+          <label for="quantidade">Quantidade</label>
+          <input id="quantidade" name="quantidade" type="number" min="0" step="1" required placeholder="0">
+        </div>
+        <div class="field small">
+          <label for="preco">Valor (R$)</label>
+          <input id="preco" name="preco" type="number" min="0" step="0.01" required placeholder="0,00" inputmode="decimal">
+        </div>
+        <div class="actions">
+          <input type="file" id="importFile" accept=".csv,.json" style="display:none">
+        </div>
+      </div>
+      <div class="status" aria-live="polite" id="msg"></div>
+    </form>
+    
+    <section id="movSection" aria-labelledby="mov-title">
+      <h2 id="mov-title">Movimentação</h2>
+      <form id="formMov" autocomplete="off">
+        <div class="form-grid">
+          <div class="field small">
+            <label for="tipoMov">Tipo de Movimentação</label>
+            <select id="tipoMov" required>
+              <option value="entrada">Entrada</option>
+              <option value="saida">Saída</option>
+            </select>
+          </div>
+          <div class="field small">
+            <label for="qtdMov">Quantidade</label>
+            <input id="qtdMov" type="number" min="1" step="1" required placeholder="1">
+          </div>
+          <div class="field small">
+            <label for="valorMov">Valor (R$) opcional</label>
+            <input id="valorMov" type="number" min="0" step="0.01" placeholder="0,00" inputmode="decimal">
+          </div>
+          <div class="actions">
+            <button type="submit" class="primary" id="registrarMov" disabled>Registrar movimentação</button>
+            <button type="button" class="secondary" id="movSalvarBtn">Salvar</button>
+            <button type="button" class="secondary" id="movLimparBtn">Limpar</button>
+            <button type="button" class="danger" id="movExcluirBtn">Excluir</button>
+            <button type="button" id="movExportarBtn">Exportar CSV</button>
+            <button type="button" id="movImportarBtn">Importar</button>
+          </div>
+        </div>
+        <div class="status" aria-live="polite" id="movMsg"></div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>Valor</th></tr>
+          </thead>
+          <tbody id="movTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section id="listaSection" class="card right" aria-labelledby="lista-title">
+    <h2 id="lista-title">Itens</h2>
+    <div class="table-wrap">
+      <table aria-describedby="totalResumo">
+        <thead>
+          <tr>
+            <th scope="col">Código</th>
+            <th scope="col">Nome</th>
+            <th scope="col">Categoria</th>
+            <th scope="col">Descrição</th>
+            <th scope="col">Validade</th>
+            <th scope="col">Quantidade</th>
+            <th scope="col">Valor</th>
+            <th scope="col">Total</th>
+            <th scope="col">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="totalResumo" class="badge" style="margin-top:8px"></div>
+  </section>
+</main>
+
+<script>
+const LS_KEY = 'estoqueItems';
+let items = [];
+
+function fmtBRL(v){return new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:2}).format(Number(v||0))}
+function load(){try{items = JSON.parse(localStorage.getItem(LS_KEY)||'[]')}catch{items=[]}}
+function save(){localStorage.setItem(LS_KEY, JSON.stringify(items))}
+function mensagem(t){const el=document.getElementById('msg'); el.textContent=t}
+
+function getForm(){
+  return {
+    codigo: document.getElementById('codigo').value.trim(),
+    nome: document.getElementById('nome').value.trim(),
+    categoria: document.getElementById('categoria').value.trim(),
+    descricao: document.getElementById('descricao').value.trim(),
+    validade: document.getElementById('validade').value,
+    quantidade: Number(document.getElementById('quantidade').value),
+    preco: Number(document.getElementById('preco').value)
+  }
+}
+
+function setForm(i){
+  document.getElementById('codigo').value = i.codigo
+  document.getElementById('nome').value = i.nome
+  document.getElementById('categoria').value = i.categoria
+  document.getElementById('descricao').value = i.descricao||''
+  document.getElementById('validade').value = i.validade||''
+  document.getElementById('quantidade').value = i.quantidade
+  document.getElementById('preco').value = i.preco
+  document.getElementById('editCodigo').value = i.codigo
+  const exb = document.getElementById('excluirBtn'); if(exb) exb.disabled = false
+  document.getElementById('codigo').setAttribute('readonly','readonly')
+  const sBtn = document.getElementById('salvarBtn'); if(sBtn) sBtn.textContent = 'Atualizar'
+  const rm=document.getElementById('registrarMov'); if(rm) rm.disabled=false
+  renderMovs()
+}
+
+function resetForm(){
+  document.getElementById('formItem').reset()
+  document.getElementById('editCodigo').value = ''
+  const exb=document.getElementById('excluirBtn'); if(exb) exb.disabled = true
+  document.getElementById('codigo').removeAttribute('readonly')
+  const sBtn=document.getElementById('salvarBtn'); if(sBtn) sBtn.textContent = 'Salvar'
+  mensagem('')
+  const movTbody=document.getElementById('movTbody'); if(movTbody) movTbody.innerHTML=''
+  const movMsg=document.getElementById('movMsg'); if(movMsg) movMsg.textContent=''
+  const rm=document.getElementById('registrarMov'); if(rm) rm.disabled=true
+}
+
+function validate(i, editing){
+  if(!i.codigo || !i.nome || !i.categoria || !i.descricao) {mensagem('Preencha todos os campos obrigatórios.'); return false}
+  if(!Number.isFinite(i.quantidade) || i.quantidade<0) {mensagem('Quantidade deve ser um número inteiro ≥ 0.'); return false}
+  if(!Number.isFinite(i.preco) || i.preco<0) {mensagem('Valor deve ser um número ≥ 0.'); return false}
+  const exists = items.find(x=>x.codigo===i.codigo)
+  if(exists && !editing) {mensagem('Código já cadastrado.'); return false}
+  return true
+}
+
+function upsert(i){
+  const idx = items.findIndex(x=>x.codigo===i.codigo)
+  if(idx>=0){items[idx]=i; mensagem('Item atualizado.')} else {items.push(i); mensagem('Item adicionado.')}
+  save()
+  updateCategorias()
+  render()
+}
+
+function remove(codigo){
+  const idx = items.findIndex(x=>x.codigo===codigo)
+  if(idx>=0){items.splice(idx,1); save(); resetForm(); updateCategorias(); render(); mensagem('Item excluído.')}
+}
+
+function filtros(){
+  const q = document.getElementById('buscar').value.trim().toLowerCase()
+  const cat = document.getElementById('categoriaFiltro').value
+  const low = document.getElementById('estoqueBaixo').checked
+  let list = items.filter(i=>{
+    const texto = i.nome.toLowerCase().includes(q) || i.codigo.toLowerCase().includes(q) || (i.descricao||'').toLowerCase().includes(q)
+    const categoriaOk = !cat || i.categoria===cat
+    const lowOk = !low || i.quantidade<=5
+    return texto && categoriaOk && lowOk
+  })
+  const ord = document.getElementById('ordenacao').value
+  list.sort((a,b)=>{
+    if(ord==='nome') return a.nome.localeCompare(b.nome)
+    if(ord==='codigo') return a.codigo.localeCompare(b.codigo)
+    if(ord==='quantidade') return a.quantidade-b.quantidade
+    if(ord==='preco') return a.preco-b.preco
+    return 0
+  })
+  return list
+}
+
+function render(){
+  const list = filtros()
+  const tbody = document.getElementById('tbody')
+  tbody.innerHTML = ''
+  let totalValor = 0
+  list.forEach(i=>{
+    const tr = document.createElement('tr')
+    const total = i.quantidade * i.preco
+    totalValor += total
+    if(i.quantidade<=5) tr.className='low'
+    tr.innerHTML = `
+      <td>${i.codigo}</td>
+      <td>${i.nome}</td>
+      <td>${i.categoria}</td>
+      <td>${i.descricao||''}</td>
+      <td>${i.validade||''}</td>
+      <td>${i.quantidade}</td>
+      <td>${fmtBRL(i.preco)}</td>
+      <td>${fmtBRL(total)}</td>
+      <td class="actions">
+        <button type="button" data-codigo="${i.codigo}" class="secondary edit">Editar</button>
+        <button type="button" data-codigo="${i.codigo}" class="secondary in">Entrada</button>
+        <button type="button" data-codigo="${i.codigo}" class="secondary out">Saída</button>
+        <button type="button" data-codigo="${i.codigo}" class="danger del">Excluir</button>
+      </td>
+    `
+    tbody.appendChild(tr)
+  })
+  document.getElementById('totalResumo').textContent = `Itens: ${list.length} • Valor total: ${fmtBRL(totalValor)}`
+}
+
+function updateCategorias(){
+  const sel = document.getElementById('categoriaFiltro')
+  const cats = Array.from(new Set(items.map(i=>i.categoria))).sort()
+  const current = sel.value
+  sel.innerHTML = '<option value="">Todas as categorias</option>' + cats.map(c=>`<option value="${c}">${c}</option>`).join('')
+  if(cats.includes(current) || current==='') sel.value = current
+}
+
+function exportCSV(){
+  const list = filtros()
+  const rows = [['codigo','nome','categoria','descricao','validade','quantidade','preco']]
+  list.forEach(i=>rows.push([i.codigo,i.nome,i.categoria,i.descricao||'',i.validade||'',String(i.quantidade),String(i.preco)]))
+  const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n')
+  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'estoque.csv'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
+
+function importItems(arr){
+  if(!Array.isArray(arr)) {mensagem('Formato inválido.'); return}
+  arr.forEach(o=>{
+    const i = {
+      codigo: String(o.codigo||'').trim(),
+      nome: String(o.nome||'').trim(),
+      categoria: String(o.categoria||'').trim(),
+      descricao: String(o.descricao||'').trim(),
+      validade: String(o.validade||'').trim(),
+      quantidade: Number(o.quantidade||0),
+      preco: Number(o.preco||0)
+    }
+    if(!i.codigo) return
+    const idx = items.findIndex(x=>x.codigo===i.codigo)
+    if(idx>=0) items[idx]=i; else items.push(i)
+  })
+  save(); updateCategorias(); render(); mensagem('Importação concluída.')
+}
+
+function parseCSV(text){
+  const lines = text.split(/\r?\n/).filter(l=>l.trim())
+  if(!lines.length) return
+  const headers = lines[0].split(',').map(h=>h.replace(/"/g,'').trim().toLowerCase())
+  const map = (row)=>{
+    const cols = row.match(/((?:^|,)"(?:[^"]|"")*"|[^,]+)/g)||[]
+    const vals = cols.map(c=>c.replace(/^,?"|"$/g,'').replace(/""/g,'"'))
+    const obj = {}
+    headers.forEach((h,idx)=>obj[h]=vals[idx]||'')
+    return obj
+  }
+  const arr = lines.slice(1).map(map)
+  importItems(arr)
+}
+
+function importFile(file){
+  const reader = new FileReader()
+  reader.onload = ()=>{
+    const text = String(reader.result||'')
+    try{
+      if((file.name||'').toLowerCase().endsWith('.json')) importItems(JSON.parse(text))
+      else parseCSV(text)
+    }catch(e){mensagem('Falha ao importar arquivo.')}
+  }
+  reader.readAsText(file)
+}
+
+function renderMovs(){
+  const codigo = document.getElementById('editCodigo').value
+  const tbody = document.getElementById('movTbody')
+  const msg = document.getElementById('movMsg')
+  if(!tbody || !msg) return
+  tbody.innerHTML = ''
+  if(!codigo){ msg.textContent = 'Selecione um item para registrar movimentação.'; return }
+  const i = items.find(x=>x.codigo===codigo)
+  const movs = (i && i.movs) ? i.movs.slice(-20) : []
+  msg.textContent = movs.length ? '' : 'Sem movimentações para este item.'
+  movs.forEach(m=>{
+    const tr = document.createElement('tr')
+    const valor = Number.isFinite(m.valor) ? fmtBRL(m.valor) : ''
+    const dataFmt = (m.data||'').slice(0,19).replace('T',' ')
+    tr.innerHTML = `<td>${dataFmt}</td><td>${m.tipo}</td><td>${m.quantidade}</td><td>${valor}</td>`
+    tbody.appendChild(tr)
+  })
+}
+
+function registrarMov(e){
+  e.preventDefault()
+  const codigo = document.getElementById('editCodigo').value
+  if(!codigo){ document.getElementById('movMsg').textContent = 'Selecione um item (Editar) antes de registrar.'; return }
+  const tipo = document.getElementById('tipoMov').value
+  const q = Number(document.getElementById('qtdMov').value)
+  const v = Number(document.getElementById('valorMov').value)
+  if(!Number.isFinite(q) || q<=0){ document.getElementById('movMsg').textContent='Informe uma quantidade válida.'; return }
+  const i = items.find(x=>x.codigo===codigo)
+  if(!i){ document.getElementById('movMsg').textContent='Item não encontrado.'; return }
+  if(tipo==='entrada'){ i.quantidade += q } else { i.quantidade = Math.max(0, i.quantidade - q) }
+  if(Number.isFinite(v) && v>=0) i.preco = v
+  i.movs = i.movs || []
+  i.movs.push({data: new Date().toISOString(), tipo, quantidade: q, valor: Number.isFinite(v)?v:undefined})
+  save(); render(); renderMovs()
+  document.getElementById('movMsg').textContent = 'Movimentação registrada.'
+  document.getElementById('formMov').reset()
+  document.getElementById('tipoMov').value = tipo
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  load()
+  updateCategorias()
+  render()
+  document.getElementById('formItem').addEventListener('submit', e=>{
+    e.preventDefault()
+    const i = getForm()
+    const editing = !!document.getElementById('editCodigo').value
+    if(!validate(i, editing)) return
+    upsert(i)
+    resetForm()
+  })
+  document.getElementById('formMov').addEventListener('submit', registrarMov)
+  const lBtn = document.getElementById('limparBtn'); if(lBtn) lBtn.addEventListener('click', resetForm)
+  const eBtn = document.getElementById('excluirBtn'); if(eBtn) eBtn.addEventListener('click', ()=>{
+    const codigo = document.getElementById('editCodigo').value
+    if(!codigo) return
+    if(confirm('Excluir este item?')) remove(codigo)
+  })
+  document.getElementById('tbody').addEventListener('click', e=>{
+    const t = e.target
+    if(t.classList.contains('edit')){
+      const codigo = t.getAttribute('data-codigo')
+      const i = items.find(x=>x.codigo===codigo)
+      if(i) setForm(i)
+    }
+    if(t.classList.contains('in')){
+      const codigo = t.getAttribute('data-codigo')
+      const i = items.find(x=>x.codigo===codigo)
+      if(i){ setForm(i); document.getElementById('tipoMov').value='entrada'; document.getElementById('qtdMov').focus(); document.getElementById('movSection').scrollIntoView({behavior:'smooth'}) }
+    }
+    if(t.classList.contains('out')){
+      const codigo = t.getAttribute('data-codigo')
+      const i = items.find(x=>x.codigo===codigo)
+      if(i){ setForm(i); document.getElementById('tipoMov').value='saida'; document.getElementById('qtdMov').focus(); document.getElementById('movSection').scrollIntoView({behavior:'smooth'}) }
+    }
+    if(t.classList.contains('del')){
+      const codigo = t.getAttribute('data-codigo')
+      if(confirm('Excluir este item?')) remove(codigo)
+    }
+  })
+  document.getElementById('buscar').addEventListener('input', render)
+  document.getElementById('categoriaFiltro').addEventListener('change', render)
+  document.getElementById('ordenacao').addEventListener('change', render)
+  document.getElementById('estoqueBaixo').addEventListener('change', render)
+  const expBtn = document.getElementById('exportarCsv'); if(expBtn) expBtn.addEventListener('click', exportCSV)
+  const impBtn = document.getElementById('importarBtn'); if(impBtn) impBtn.addEventListener('click', ()=>document.getElementById('importFile').click())
+  const impFile = document.getElementById('importFile'); if(impFile) impFile.addEventListener('change', (e)=>{const f=e.target.files&&e.target.files[0]; if(f) importFile(f)})
+
+  const mSave=document.getElementById('movSalvarBtn')
+  if(mSave){ mSave.addEventListener('click', ()=>{ const form=document.getElementById('formItem'); if(form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit',{cancelable:true})) }) }
+  const mClear=document.getElementById('movLimparBtn')
+  if(mClear){ mClear.addEventListener('click', resetForm) }
+  const mDel=document.getElementById('movExcluirBtn')
+  if(mDel){ mDel.addEventListener('click', ()=>{ const codigo=document.getElementById('editCodigo').value; if(!codigo) return; if(confirm('Excluir este item?')) remove(codigo) }) }
+  const mExp=document.getElementById('movExportarBtn')
+  if(mExp){ mExp.addEventListener('click', exportCSV) }
+  const mImp=document.getElementById('movImportarBtn')
+  if(mImp){ mImp.addEventListener('click', ()=>document.getElementById('importFile').click()) }
+})
+</script>
+</body>
+</html>
